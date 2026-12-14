@@ -1,0 +1,19 @@
+rules:
+  - id: freshmart-no-sql-string-interpolation
+    patterns:
+      - pattern: $DB.query(`...${...}...`)
+    message: "Potential SQL injection: use parameterized PostgreSQL queries ($1, $2) instead of template literal interpolation."
+    languages: [javascript]
+    severity: ERROR
+
+  - id: freshmart-no-eval
+    pattern: eval(...)
+    message: "Avoid eval() in FreshMart application code."
+    languages: [javascript]
+    severity: ERROR
+
+  - id: freshmart-no-hardcoded-pg-secret
+    pattern-regex: "(?i)(postgres|pgpassword)\\s*[:=]\\s*['\"][^'\"]{8,}['\"]"
+    message: "Do not hardcode database passwords in source code; inject via environment variables or Kubernetes Secrets."
+    languages: [javascript]
+    severity: WARNING

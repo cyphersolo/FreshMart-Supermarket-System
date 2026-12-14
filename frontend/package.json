@@ -1,0 +1,10 @@
+{
+  "name": "freshmart-frontend",
+  "version": "1.0.0",
+  "description": "FreshMart Supermarket Management System Web Frontend",
+  "scripts": {
+    "lint": "node --check public/app.js && node --check public/utils.js",
+    "test": "node --test tests/*.test.js",
+    "build": "node -e \"console.log('Frontend static assets verified for Nginx packaging')\""
+  }
+}

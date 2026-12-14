@@ -1,0 +1,17 @@
+FreshMart Supermarket Management System has been deployed!
+
+Release Name: {{ .Release.Name }}
+Namespace:    {{ .Release.Namespace }}
+
+1. Check pod status:
+   kubectl get pods -n {{ .Release.Namespace }}
+
+2. Access the FreshMart Web Frontend:
+{{- if eq .Values.frontend.service.type "NodePort" }}
+   minikube service {{ include "freshmart.fullname" . }}-frontend -n {{ .Release.Namespace }}
+   (or port-forward: kubectl port-forward svc/{{ include "freshmart.fullname" . }}-frontend 8080:{{ .Values.frontend.service.port }} -n {{ .Release.Namespace }})
+{{- else if .Values.ingress.enabled }}
+   http://{{ .Values.ingress.host }}
+{{- else }}
+   kubectl port-forward svc/{{ include "freshmart.fullname" . }}-frontend 8080:{{ .Values.frontend.service.port }} -n {{ .Release.Namespace }}
+{{- end }}

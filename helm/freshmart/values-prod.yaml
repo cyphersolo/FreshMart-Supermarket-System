@@ -1,0 +1,20 @@
+backend:
+  replicaCount: 3
+  image:
+    pullPolicy: Always
+
+frontend:
+  replicaCount: 3
+  image:
+    pullPolicy: Always
+  service:
+    type: ClusterIP
+
+postgres:
+  storage:
+    size: 10Gi
+
+ingress:
+  enabled: true
+  className: nginx
+  host: pos.freshmart.rw

@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init-sql
+  namespace: freshmart
+data:
+  01-init.sql: |
+    CREATE TABLE IF NOT EXISTS branches (
+        id SERIAL PRIMARY KEY,
+        code VARCHAR(20) UNIQUE NOT NULL,
+        name VARCHAR(120) NOT NULL,
+        location VARCHAR(200) NOT NULL,
+        phone VARCHAR(30) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS products (
+        id SERIAL PRIMARY KEY,
+        sku VARCHAR(40) UNIQUE NOT NULL,
+        name VARCHAR(150) NOT NULL,
+        category VARCHAR(80) NOT NULL,
+        unit_price NUMERIC(12, 2) NOT NULL CHECK (unit_price >= 0),
+        reorder_level INTEGER NOT NULL DEFAULT 15 CHECK (reorder_level >= 0),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS branch_inventory (
+        branch_id INTEGER NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+        product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        quantity INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (branch_id, product_id)
+    );
+    CREATE TABLE IF NOT EXISTS suppliers (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(150) NOT NULL,
+        contact_email VARCHAR(150) NOT NULL,
+        phone VARCHAR(40) NOT NULL,
+        category VARCHAR(80) NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS supplier_orders (
+        id SERIAL PRIMARY KEY,
+        supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+        branch_id INTEGER NOT NULL REFERENCES branches(id),
+        product_id INTEGER NOT NULL REFERENCES products(id),
+        quantity INTEGER NOT NULL CHECK (quantity > 0),
+        unit_cost NUMERIC(12, 2) NOT NULL CHECK (unit_cost >= 0),
+        status VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'RECEIVED', 'CANCELLED')),
+        ordered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        received_at TIMESTAMPTZ
+    );
+    CREATE TABLE IF NOT EXISTS customers (
+        id SERIAL PRIMARY KEY,
+        full_name VARCHAR(150) NOT NULL,
+        phone VARCHAR(30) UNIQUE NOT NULL,
+        email VARCHAR(150),
+        loyalty_points INTEGER NOT NULL DEFAULT 0 CHECK (loyalty_points >= 0),
+        tier VARCHAR(20) NOT NULL DEFAULT 'BRONZE' CHECK (tier IN ('BRONZE', 'SILVER', 'GOLD')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS sales (
+        id SERIAL PRIMARY KEY,
+        branch_id INTEGER NOT NULL REFERENCES branches(id),
+        customer_id INTEGER REFERENCES customers(id),
+        cashier_name VARCHAR(100) NOT NULL DEFAULT 'Cashier-1',
+        payment_method VARCHAR(30) NOT NULL DEFAULT 'CASH' CHECK (payment_method IN ('CASH', 'MOBILE_MONEY', 'CARD')),
+        total_amount NUMERIC(12, 2) NOT NULL CHECK (total_amount >= 0),
+        points_earned INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS sale_items (
+        id SERIAL PRIMARY KEY,
+        sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+        product_id INTEGER NOT NULL REFERENCES products(id),
+        quantity INTEGER NOT NULL CHECK (quantity > 0),
+        unit_price NUMERIC(12, 2) NOT NULL CHECK (unit_price >= 0),
+        line_total NUMERIC(12, 2) NOT NULL CHECK (line_total >= 0)
+    );
+    INSERT INTO branches (code, name, location, phone) VALUES
+        ('KH-01', 'FreshMart Kigali Heights', 'KG 7 Ave, Kimihurura, Kigali', '+250 788 100 001'),
+        ('KM-02', 'FreshMart Kimironko', 'KG 11 Ave, Kimironko, Kigali', '+250 788 100 002'),
+        ('NY-03', 'FreshMart Nyabugogo', 'KN 1 Rd, Nyabugogo, Kigali', '+250 788 100 003')
+    ON CONFLICT (code) DO NOTHING;
+    INSERT INTO products (sku, name, category, unit_price, reorder_level) VALUES
+        ('FM-DAIRY-01', 'Inyange Fresh Milk 1L', 'Dairy', 1200.00, 20),
+        ('FM-BAK-02', 'Whole Wheat Bread 500g', 'Bakery', 1500.00, 15),
+        ('FM-GRO-03', 'Basmati Rice 5kg', 'Grains & Staples', 9500.00, 10),
+        ('FM-BEV-04', 'Rwandan Arabica Coffee 250g', 'Beverages', 4800.00, 12),
+        ('FM-PRD-05', 'Fresh Avocados (Pack of 4)', 'Produce', 2000.00, 25),
+        ('FM-GRO-06', 'Cooking Oil 2L', 'Pantry', 5600.00, 15)
+    ON CONFLICT (sku) DO NOTHING;
+    INSERT INTO branch_inventory (branch_id, product_id, quantity)
+    SELECT b.id, p.id, 45 FROM branches b CROSS JOIN products p
+    ON CONFLICT (branch_id, product_id) DO NOTHING;
+    INSERT INTO suppliers (name, contact_email, phone, category)
+    SELECT * FROM (VALUES
+        ('Inyange Industries Ltd', 'orders@inyange.rw', '+250 788 200 100', 'Dairy & Beverages'),
+        ('Kigali Harvest Farms', 'supply@kigaliharvest.rw', '+250 788 200 200', 'Produce & Grains'),
+        ('Rwanda Bakery Co.', 'wholesale@rwandabakery.rw', '+250 788 200 300', 'Bakery')
+    ) AS v(name, contact_email, phone, category)
+    WHERE NOT EXISTS (SELECT 1 FROM suppliers LIMIT 1);
+    INSERT INTO customers (full_name, phone, email, loyalty_points, tier) VALUES
+        ('Aline Uwimana', '+250788301001', 'aline.uwimana@example.rw', 420, 'SILVER'),
+        ('Jean-Paul Habimana', '+250788301002', 'jp.habimana@example.rw', 1250, 'GOLD'),
+        ('Claire Mukamana', '+250788301003', 'claire.m@example.rw', 95, 'BRONZE')
+    ON CONFLICT (phone) DO NOTHING;
