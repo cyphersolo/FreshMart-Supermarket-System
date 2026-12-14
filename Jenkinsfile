@@ -1,10 +1,18 @@
+def runCmd(String cmd) {
+    if (isUnix()) {
+        sh cmd
+    } else {
+        bat cmd
+    }
+}
+
 pipeline {
     agent any
 
     options {
         timestamps()
         disableConcurrentBuilds()
-        buildDiscards(logRotator(numToKeepStr: '15'))
+        buildDiscarder(logRotator(numToKeepStr: '15'))
     }
 
     parameters {
@@ -18,12 +26,18 @@ pipeline {
             defaultValue: 'ghcr.io/freshmart-kigali',
             description: 'Container registry prefix'
         )
+        string(
+            name: 'FRONTEND_PORT',
+            defaultValue: '8088',
+            description: 'Host port for FreshMart Web Frontend (8088 avoids conflict with Jenkins on 8080)'
+        )
     }
 
     environment {
         APP_VERSION = "1.0.${BUILD_NUMBER}"
-        BACKEND_IMAGE = "${params.REGISTRY}/freshmart-backend"
-        FRONTEND_IMAGE = "${params.REGISTRY}/freshmart-frontend"
+        BACKEND_IMAGE = "${params.REGISTRY ?: 'ghcr.io/freshmart-kigali'}/freshmart-backend"
+        FRONTEND_IMAGE = "${params.REGISTRY ?: 'ghcr.io/freshmart-kigali'}/freshmart-frontend"
+        FRONTEND_PORT = "${params.FRONTEND_PORT ?: '8088'}"
         CI = "true"
     }
 
@@ -32,7 +46,7 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
-                sh 'git rev-parse --short HEAD > .git_sha || echo "local" > .git_sha'
+                runCmd('git rev-parse --short HEAD > .git_sha || echo local > .git_sha')
             }
         }
 
@@ -41,15 +55,15 @@ pipeline {
                 stage('Backend Dependencies & Lint') {
                     steps {
                         dir('backend') {
-                            sh 'npm ci'
-                            sh 'npm run lint'
+                            runCmd('npm ci')
+                            runCmd('npm run lint')
                         }
                     }
                 }
                 stage('Frontend Lint') {
                     steps {
                         dir('frontend') {
-                            sh 'npm run lint'
+                            runCmd('npm run lint')
                         }
                     }
                 }
@@ -62,7 +76,7 @@ pipeline {
                 stage('Backend Unit Tests') {
                     steps {
                         dir('backend') {
-                            sh 'npx jest tests/unit --ci --reporters=default --reporters=jest-junit'
+                            runCmd('npx jest tests/unit --ci --reporters=default --reporters=jest-junit')
                         }
                     }
                     post {
@@ -74,7 +88,7 @@ pipeline {
                 stage('Frontend Unit Tests') {
                     steps {
                         dir('frontend') {
-                            sh 'npm test'
+                            runCmd('npm test')
                         }
                     }
                 }
@@ -84,7 +98,7 @@ pipeline {
         stage('Integration Tests') {
             steps {
                 dir('backend') {
-                    sh 'npx jest tests/integration --ci --reporters=default --reporters=jest-junit --coverage'
+                    runCmd('npx jest tests/integration --ci --reporters=default --reporters=jest-junit --coverage')
                 }
             }
             post {
@@ -100,17 +114,13 @@ pipeline {
                 stage('Dependency Audit (npm audit)') {
                     steps {
                         dir('backend') {
-                            sh 'npm audit --omit=dev --audit-level=high'
+                            runCmd('npm audit --omit=dev --audit-level=high')
                         }
                     }
                 }
                 stage('Semgrep SAST') {
                     steps {
-                        sh '''
-                          docker run --rm -v "$(pwd):/src" returntocorp/semgrep:latest \
-                            semgrep scan --config auto --config /src/security/semgrep-rules.yml \
-                            --error --exclude node_modules /src/backend/src /src/frontend/public
-                        '''
+                        runCmd("docker run --rm -v \"${WORKSPACE}:/src\" returntocorp/semgrep:latest semgrep scan --config auto --config /src/security/semgrep-rules.yml --error --exclude node_modules /src/backend/src /src/frontend/public")
                     }
                 }
             }
@@ -119,21 +129,15 @@ pipeline {
         // Task 3 (cont.): Docker Build Stage
         stage('Build Docker Images') {
             steps {
-                sh """
-                  docker build -t ${BACKEND_IMAGE}:${APP_VERSION} -t freshmart-backend:${APP_VERSION} ./backend
-                  docker build -t ${FRONTEND_IMAGE}:${APP_VERSION} -t freshmart-frontend:${APP_VERSION} ./frontend
-                """
+                runCmd("docker build -t ${BACKEND_IMAGE}:${APP_VERSION} -t freshmart-backend:${APP_VERSION} ./backend")
+                runCmd("docker build -t ${FRONTEND_IMAGE}:${APP_VERSION} -t freshmart-frontend:${APP_VERSION} ./frontend")
             }
         }
 
         stage('Container Vulnerability Scan (Trivy)') {
             steps {
-                sh """
-                  docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
-                    image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-backend:${APP_VERSION}
-                  docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
-                    image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-frontend:${APP_VERSION}
-                """
+                runCmd("docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-backend:${APP_VERSION}")
+                runCmd("docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-frontend:${APP_VERSION}")
             }
         }
 
@@ -141,23 +145,12 @@ pipeline {
         stage('Deploy to FreshMart System') {
             steps {
                 script {
-                    if (params.DEPLOY_TARGET == 'docker-compose') {
-                        sh """
-                          export APP_VERSION=${APP_VERSION}
-                          docker compose up -d --no-deps --build backend frontend
-                          docker compose up -d db
-                        """
+                    def target = params.DEPLOY_TARGET ?: 'docker-compose'
+                    if (target == 'docker-compose') {
+                        runCmd('docker compose up -d --no-deps --build backend frontend')
+                        runCmd('docker compose up -d db')
                     } else {
-                        sh """
-                          helm upgrade --install freshmart ./helm/freshmart \
-                            --namespace freshmart \
-                            --create-namespace \
-                            --set backend.image.repository=freshmart-backend \
-                            --set backend.image.tag=${APP_VERSION} \
-                            --set frontend.image.repository=freshmart-frontend \
-                            --set frontend.image.tag=${APP_VERSION} \
-                            --wait --timeout 5m
-                        """
+                        runCmd("helm upgrade --install freshmart ./helm/freshmart --namespace freshmart --create-namespace --set backend.image.repository=freshmart-backend --set backend.image.tag=${APP_VERSION} --set frontend.image.repository=freshmart-frontend --set frontend.image.tag=${APP_VERSION} --wait --timeout 5m")
                     }
                 }
             }
@@ -166,18 +159,16 @@ pipeline {
         stage('Post-Deploy Smoke Test') {
             steps {
                 script {
-                    if (params.DEPLOY_TARGET == 'docker-compose') {
-                        sh '''
-                          sleep 5
-                          curl -sf http://127.0.0.1:4000/health
-                          curl -sf http://127.0.0.1:4000/ready
-                          curl -sf http://127.0.0.1:8080/nginx-health
-                        '''
+                    def target = params.DEPLOY_TARGET ?: 'docker-compose'
+                    def fePort = params.FRONTEND_PORT ?: '8088'
+                    if (target == 'docker-compose') {
+                        runCmd('node -e "setTimeout(function(){}, 5000)"')
+                        runCmd('node -e "fetch(\'http://127.0.0.1:4000/health\').then(function(r){if(!r.ok)process.exit(1)})"')
+                        runCmd('node -e "fetch(\'http://127.0.0.1:4000/ready\').then(function(r){if(!r.ok)process.exit(1)})"')
+                        runCmd("node -e \"fetch('http://127.0.0.1:${fePort}/nginx-health').then(function(r){if(!r.ok)process.exit(1)})\"")
                     } else {
-                        sh '''
-                          kubectl rollout status deployment/freshmart-backend -n freshmart --timeout=120s
-                          kubectl rollout status deployment/freshmart-frontend -n freshmart --timeout=120s
-                        '''
+                        runCmd('kubectl rollout status deployment/freshmart-backend -n freshmart --timeout=120s')
+                        runCmd('kubectl rollout status deployment/freshmart-frontend -n freshmart --timeout=120s')
                     }
                 }
             }
