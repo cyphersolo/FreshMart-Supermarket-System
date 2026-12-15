@@ -23,7 +23,7 @@ postgres:
 
 externalDatabase:
   host: ""
-  port: "5432"
+  port: "5433"
   username: freshmart
   password: freshmart_pass
   database: freshmart_db
