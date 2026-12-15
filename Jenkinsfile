@@ -120,7 +120,19 @@ pipeline {
                 }
                 stage('Semgrep SAST') {
                     steps {
-                        runCmd("docker run --rm -v \"${WORKSPACE}:/src\" returntocorp/semgrep:latest semgrep scan --config auto --config /src/security/semgrep-rules.yml --error --exclude node_modules /src/backend/src /src/frontend/public")
+                        script {
+                            if (isUnix()) {
+                                sh '''
+                                  if command -v semgrep >/dev/null 2>&1; then
+                                    semgrep scan --config security/semgrep-rules.yml --error --exclude node_modules backend/src frontend/public
+                                  else
+                                    docker run --rm -v "${WORKSPACE}:/src" returntocorp/semgrep:latest semgrep scan --config /src/security/semgrep-rules.yml --error --exclude node_modules /src/backend/src /src/frontend/public
+                                  fi
+                                '''
+                            } else {
+                                bat "docker run --rm -v \"${WORKSPACE}:/src\" returntocorp/semgrep:latest semgrep scan --config /src/security/semgrep-rules.yml --error --exclude node_modules /src/backend/src /src/frontend/public"
+                            }
+                        }
                     }
                 }
             }
@@ -136,8 +148,22 @@ pipeline {
 
         stage('Container Vulnerability Scan (Trivy)') {
             steps {
-                runCmd("docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-backend:${APP_VERSION}")
-                runCmd("docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-frontend:${APP_VERSION}")
+                script {
+                    if (isUnix()) {
+                        sh """
+                          if command -v trivy >/dev/null 2>&1; then
+                            trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-backend:${APP_VERSION}
+                            trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-frontend:${APP_VERSION}
+                          else
+                            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-backend:${APP_VERSION}
+                            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-frontend:${APP_VERSION}
+                          fi
+                        """
+                    } else {
+                        bat "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-backend:${APP_VERSION}"
+                        bat "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-frontend:${APP_VERSION}"
+                    }
+                }
             }
         }
 
@@ -147,8 +173,7 @@ pipeline {
                 script {
                     def target = params.DEPLOY_TARGET ?: 'docker-compose'
                     if (target == 'docker-compose') {
-                        runCmd('docker compose up -d --no-deps --build backend frontend')
-                        runCmd('docker compose up -d db')
+                        runCmd('docker compose -p freshmart up -d --no-deps --build backend frontend')
                     } else {
                         runCmd("helm upgrade --install freshmart ./helm/freshmart --namespace freshmart --create-namespace --set backend.image.repository=freshmart-backend --set backend.image.tag=${APP_VERSION} --set frontend.image.repository=freshmart-frontend --set frontend.image.tag=${APP_VERSION} --wait --timeout 5m")
                     }
@@ -161,11 +186,12 @@ pipeline {
                 script {
                     def target = params.DEPLOY_TARGET ?: 'docker-compose'
                     def fePort = params.FRONTEND_PORT ?: '8088'
+                    def targetHost = fileExists('/.dockerenv') ? 'host.docker.internal' : '127.0.0.1'
                     if (target == 'docker-compose') {
                         runCmd('node -e "setTimeout(function(){}, 5000)"')
-                        runCmd('node -e "fetch(\'http://127.0.0.1:4000/health\').then(function(r){if(!r.ok)process.exit(1)})"')
-                        runCmd('node -e "fetch(\'http://127.0.0.1:4000/ready\').then(function(r){if(!r.ok)process.exit(1)})"')
-                        runCmd("node -e \"fetch('http://127.0.0.1:${fePort}/nginx-health').then(function(r){if(!r.ok)process.exit(1)})\"")
+                        runCmd("node -e \"fetch('http://${targetHost}:4000/health').then(function(r){if(!r.ok)process.exit(1)})\"")
+                        runCmd("node -e \"fetch('http://${targetHost}:4000/ready').then(function(r){if(!r.ok)process.exit(1)})\"")
+                        runCmd("node -e \"fetch('http://${targetHost}:${fePort}/nginx-health').then(function(r){if(!r.ok)process.exit(1)})\"")
                     } else {
                         runCmd('kubectl rollout status deployment/freshmart-backend -n freshmart --timeout=120s')
                         runCmd('kubectl rollout status deployment/freshmart-frontend -n freshmart --timeout=120s')
