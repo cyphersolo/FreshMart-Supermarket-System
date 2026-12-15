@@ -222,6 +222,11 @@ describe('FreshMart REST API Integration & RBAC Tests', () => {
     expect(usersAsAdmin.status).toBe(200);
     expect(usersAsAdmin.body.users).toHaveLength(3);
 
+    const customersAsCashier = await request(app)
+      .get('/api/customers')
+      .set('Authorization', `Bearer ${cashierToken}`);
+    expect(customersAsCashier.status).toBe(200);
+
     const restockAsCashier = await request(app)
       .patch('/api/inventory/1/1')
       .set('Authorization', `Bearer ${cashierToken}`)

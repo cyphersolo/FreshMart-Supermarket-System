@@ -3,9 +3,8 @@ const { requireRole } = require('../middleware/auth');
 
 function createSuppliersRouter(db) {
   const router = express.Router();
-  router.use(requireRole('ADMIN', 'STOCK_MANAGER'));
 
-  router.get('/suppliers', async (_req, res, next) => {
+  router.get('/suppliers', requireRole('ADMIN', 'STOCK_MANAGER'), async (_req, res, next) => {
     try {
       const result = await db.query(
         'SELECT id, name, contact_email, phone, category FROM suppliers ORDER BY id ASC'
@@ -16,7 +15,7 @@ function createSuppliersRouter(db) {
     }
   });
 
-  router.get('/supplier-orders', async (req, res, next) => {
+  router.get('/supplier-orders', requireRole('ADMIN', 'STOCK_MANAGER'), async (req, res, next) => {
     try {
       const branchId = req.query.branch_id ? Number(req.query.branch_id) : null;
       const params = [];
@@ -45,7 +44,7 @@ function createSuppliersRouter(db) {
     }
   });
 
-  router.post('/supplier-orders', async (req, res, next) => {
+  router.post('/supplier-orders', requireRole('ADMIN', 'STOCK_MANAGER'), async (req, res, next) => {
     try {
       const { supplier_id, branch_id, product_id, quantity, unit_cost } = req.body;
       const qty = Number(quantity);
@@ -66,7 +65,7 @@ function createSuppliersRouter(db) {
     }
   });
 
-  router.patch('/supplier-orders/:id/receive', async (req, res, next) => {
+  router.patch('/supplier-orders/:id/receive', requireRole('ADMIN', 'STOCK_MANAGER'), async (req, res, next) => {
     try {
       const orderId = Number(req.params.id);
       if (!Number.isInteger(orderId) || orderId <= 0) {
