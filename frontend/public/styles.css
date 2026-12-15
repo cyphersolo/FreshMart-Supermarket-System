@@ -74,6 +74,7 @@ body {
 .card {
   background: var(--surface); border: 1px solid var(--border);
   border-radius: 12px; padding: 1.25rem; box-shadow: 0 2px 8px rgba(15, 41, 30, 0.04);
+  overflow-x: auto; min-width: 0;
 }
 .card h2 { margin-top: 0; font-size: 1.05rem; }
 .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
@@ -154,6 +155,41 @@ body {
 }
 .quick-role-btn { flex: 1; white-space: nowrap; }
 .full-width { width: 100%; }
+
+@media (max-width: 640px) {
+  .topbar {
+    flex-wrap: wrap;
+    padding: 0.85rem 1rem;
+    gap: 0.75rem;
+    overflow-x: visible;
+  }
+  .topbar h1 { font-size: 1.05rem; white-space: normal; }
+  .subtitle { white-space: normal; font-size: 0.78rem; }
+  .controls {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .controls select { max-width: 100%; flex: 1; }
+  .tabs {
+    padding: 0.6rem 0.75rem;
+    -webkit-overflow-scrolling: touch;
+  }
+  .container { margin: 1rem auto; padding: 0 0.75rem; overflow-x: visible; }
+  .grid-2 {
+    grid-template-columns: 1fr;
+    min-width: 0;
+    gap: 1rem;
+  }
+  .card { padding: 1rem; }
+  .card-header { flex-wrap: wrap; gap: 0.6rem; }
+  .catalog-grid { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); }
+  .stats-row { flex-wrap: wrap; }
+  .stat-box { min-width: 135px; }
+  .inline-controls { flex-wrap: wrap; }
+  .quick-roles { flex-wrap: wrap; }
+  .login-wrap { padding: 1rem; align-items: start; }
+}
 
 @media print {
   body { background: #fff; }
