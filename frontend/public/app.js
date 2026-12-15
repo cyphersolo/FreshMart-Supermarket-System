@@ -47,10 +47,8 @@
   async function checkHealth() {
     const badge = document.getElementById('apiStatus');
     try {
-      const res = await fetch('/api/auth/me', {
-        headers: state.token ? { Authorization: `Bearer ${state.token}` } : {},
-      });
-      if (res.status === 200 || res.status === 401) {
+      const res = await fetch('/api/status');
+      if (res.ok) {
         badge.textContent = 'API Connected';
         badge.className = 'badge badge-ok';
       } else {

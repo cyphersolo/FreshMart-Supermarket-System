@@ -37,6 +37,10 @@ function createApp(db) {
     }
   });
 
+  app.get('/api/status', (_req, res) => {
+    res.status(200).json({ status: 'ok', service: 'freshmart-api' });
+  });
+
   app.use('/api/auth', createAuthRouter(db));
 
   app.use('/api', requireAuth);
