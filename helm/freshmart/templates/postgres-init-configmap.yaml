@@ -1,3 +1,4 @@
+{{- if .Values.postgres.enabled }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -113,3 +114,4 @@ data:
         ('Jean-Paul Habimana', '+250788301002', 'jp.habimana@example.rw', 1250, 'GOLD'),
         ('Claire Mukamana', '+250788301003', 'claire.m@example.rw', 95, 'BRONZE')
     ON CONFLICT (phone) DO NOTHING;
+{{- end }}

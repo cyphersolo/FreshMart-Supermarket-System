@@ -7,9 +7,9 @@ metadata:
 data:
   NODE_ENV: "production"
   PORT: {{ .Values.backend.service.port | quote }}
-  PGHOST: "{{ include "freshmart.fullname" . }}-db"
-  PGPORT: "5432"
-  PGDATABASE: {{ .Values.postgres.auth.database | quote }}
+  PGHOST: {{ if .Values.postgres.enabled }}"{{ include "freshmart.fullname" . }}-db"{{ else }}{{ .Values.externalDatabase.host | quote }}{{ end }}
+  PGPORT: {{ if .Values.postgres.enabled }}"5432"{{ else }}{{ .Values.externalDatabase.port | quote }}{{ end }}
+  PGDATABASE: {{ if .Values.postgres.enabled }}{{ .Values.postgres.auth.database | quote }}{{ else }}{{ .Values.externalDatabase.database | quote }}{{ end }}
   APP_VERSION: {{ .Chart.AppVersion | quote }}
   BACKEND_HOST: "{{ include "freshmart.fullname" . }}-backend"
   BACKEND_PORT: {{ .Values.backend.service.port | quote }}

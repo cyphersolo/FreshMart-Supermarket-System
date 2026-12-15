@@ -2,6 +2,7 @@ nameOverride: ""
 fullnameOverride: ""
 
 postgres:
+  enabled: true
   image:
     repository: postgres
     tag: "16-alpine"
@@ -19,6 +20,13 @@ postgres:
     limits:
       cpu: 500m
       memory: 512Mi
+
+externalDatabase:
+  host: ""
+  port: "5432"
+  username: freshmart
+  password: freshmart_pass
+  database: freshmart_db
 
 backend:
   replicaCount: 2
