@@ -72,10 +72,8 @@ jobs:
           docker build -t freshmart-frontend:ci ./frontend
 
       - name: Trivy Image Vulnerability Scan
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: 'freshmart-backend:ci'
-          format: 'table'
-          exit-code: '1'
-          ignore-unfixed: true
-          severity: 'CRITICAL'
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
+            image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-backend:ci
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
+            image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-frontend:ci
