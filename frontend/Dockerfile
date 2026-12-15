@@ -11,8 +11,6 @@ FROM nginx:alpine AS runtime
 ENV BACKEND_HOST=backend \
     BACKEND_PORT=4000
 
-RUN apk upgrade --no-cache
-
 COPY default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/public /usr/share/nginx/html
 
