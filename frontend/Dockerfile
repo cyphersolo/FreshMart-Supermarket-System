@@ -7,9 +7,11 @@ COPY tests ./tests
 RUN npm test && npm run build
 
 # Stage 2: Serve static web frontend with Nginx
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:alpine AS runtime
 ENV BACKEND_HOST=backend \
     BACKEND_PORT=4000
+
+RUN apk upgrade --no-cache
 
 COPY default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/public /usr/share/nginx/html
