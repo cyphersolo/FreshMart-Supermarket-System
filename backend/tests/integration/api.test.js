@@ -58,6 +58,23 @@ function createMockDb() {
       state.users.push(user);
       return { rows: [user] };
     }
+    if (q.startsWith('UPDATE users SET')) {
+      const [full_name, role, active, branch_id, password_hash, userId] = params;
+      const user = state.users.find((u) => u.id === userId);
+      if (!user) return { rows: [] };
+      if (full_name !== null) user.full_name = full_name;
+      if (role !== null) user.role = role;
+      if (active !== null) user.active = active;
+      if (branch_id !== null) user.branch_id = branch_id;
+      if (password_hash !== null) user.password_hash = password_hash;
+      return { rows: [user] };
+    }
+    if (q.startsWith('DELETE FROM users WHERE id = $1')) {
+      const idx = state.users.findIndex((u) => u.id === params[0]);
+      if (idx === -1) return { rows: [] };
+      const [removed] = state.users.splice(idx, 1);
+      return { rows: [removed] };
+    }
     if (q.startsWith('SELECT id, code, name, location, phone FROM branches')) {
       return { rows: state.branches };
     }
@@ -325,5 +342,33 @@ describe('FreshMart REST API Integration & RBAC Tests', () => {
     expect(report.status).toBe(200);
     expect(report.body.totals.transactions).toBe(1);
     expect(report.body.totals.revenue).toBe(2400);
+  });
+
+  test('Admin can edit and delete other accounts while self-deletion is blocked', async () => {
+    const edited = await request(app)
+      .patch('/api/users/3')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ full_name: 'Diane Updated', role: 'STOCK_MANAGER', active: false });
+    expect(edited.status).toBe(200);
+    expect(edited.body.user.full_name).toBe('Diane Updated');
+    expect(edited.body.user.role).toBe('STOCK_MANAGER');
+    expect(edited.body.user.active).toBe(false);
+
+    const selfDelete = await request(app)
+      .delete('/api/users/1')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(selfDelete.status).toBe(400);
+
+    const nonAdminEdit = await request(app)
+      .patch('/api/users/2')
+      .set('Authorization', `Bearer ${stockToken}`)
+      .send({ full_name: 'Blocked' });
+    expect(nonAdminEdit.status).toBe(403);
+
+    const deleted = await request(app)
+      .delete('/api/users/3')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body.deleted.username).toBe('cashier');
   });
 });

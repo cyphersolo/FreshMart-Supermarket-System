@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FreshMart Kigali | Supermarket Management System</title>
-  <link rel="stylesheet" href="/styles.css?v=2.0.0" />
+  <link rel="stylesheet" href="/styles.css?v=2.1.0" />
 </head>
 <body>
   <header class="topbar">
@@ -223,7 +223,7 @@
       <section id="tab-users" class="panel">
         <div class="grid-2">
           <div class="card">
-            <h2>Create Staff Account</h2>
+            <h2 id="userFormTitle">Create Staff Account</h2>
             <form id="userForm">
               <div class="form-row">
                 <label for="newUsername">Username</label>
@@ -241,18 +241,28 @@
                   <option value="ADMIN">Admin</option>
                 </select>
               </div>
+              <div id="userActiveRow" class="form-row hidden">
+                <label for="newActive">Account Status</label>
+                <select id="newActive">
+                  <option value="true">Active</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </div>
               <div class="form-row">
-                <label for="newPassword">Password (min 6 chars)</label>
+                <label id="newPasswordLabel" for="newPassword">Password (min 6 chars)</label>
                 <input id="newPassword" type="password" minlength="6" required />
               </div>
-              <button type="submit" class="btn-primary">Create User</button>
+              <div class="inline-controls">
+                <button id="userSubmitBtn" type="submit" class="btn-primary">Create User</button>
+                <button id="cancelEditUserBtn" type="button" class="btn-secondary hidden">Cancel</button>
+              </div>
             </form>
           </div>
           <div class="card">
             <h2>System Users</h2>
             <table class="table">
               <thead>
-                <tr><th>Username</th><th>Full Name</th><th>Role</th><th>Status</th></tr>
+                <tr><th>Username</th><th>Full Name</th><th>Role</th><th>Status</th><th>Actions</th></tr>
               </thead>
               <tbody id="usersBody"></tbody>
             </table>
@@ -262,7 +272,7 @@
     </main>
   </div>
 
-  <script src="/utils.js?v=2.0.0"></script>
-  <script src="/app.js?v=2.0.0"></script>
+  <script src="/utils.js?v=2.1.0"></script>
+  <script src="/app.js?v=2.1.0"></script>
 </body>
 </html>

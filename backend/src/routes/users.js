@@ -49,6 +49,78 @@ function createUsersRouter(db) {
     }
   });
 
+  router.patch('/:id', requireRole('ADMIN'), async (req, res, next) => {
+    try {
+      const userId = Number(req.params.id);
+      if (!Number.isInteger(userId) || userId <= 0) {
+        return res.status(400).json({ error: 'Invalid user id' });
+      }
+
+      const { full_name, role, active, branch_id, password } = req.body || {};
+      if (role !== undefined && !isValidRole(role)) {
+        return res.status(400).json({ error: 'role must be ADMIN, STOCK_MANAGER, or CASHIER' });
+      }
+      if (password !== undefined && password !== '' && String(password).length < 6) {
+        return res.status(400).json({ error: 'password must be at least 6 characters' });
+      }
+      if (userId === req.user.id && ((role && role !== 'ADMIN') || active === false)) {
+        return res.status(400).json({ error: 'You cannot demote or disable your own active admin account' });
+      }
+
+      const nextName = full_name !== undefined ? String(full_name).trim() : null;
+      const nextRole = role !== undefined ? role : null;
+      const nextActive = typeof active === 'boolean' ? active : null;
+      const nextBranch = branch_id !== undefined && branch_id !== null ? Number(branch_id) : null;
+      const nextHash = password ? hashPassword(password) : null;
+
+      if (!nextName && !nextRole && nextActive === null && nextBranch === null && !nextHash) {
+        return res.status(400).json({ error: 'Provide at least one field to update' });
+      }
+
+      const result = await db.query(
+        `UPDATE users
+         SET full_name = COALESCE($1, full_name),
+             role = COALESCE($2, role),
+             active = COALESCE($3, active),
+             branch_id = COALESCE($4, branch_id),
+             password_hash = COALESCE($5, password_hash)
+         WHERE id = $6
+         RETURNING id, username, full_name, role, branch_id, active, created_at`,
+        [nextName, nextRole, nextActive, nextBranch, nextHash, userId]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+      return res.json({ user: result.rows[0] });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.delete('/:id', requireRole('ADMIN'), async (req, res, next) => {
+    try {
+      const userId = Number(req.params.id);
+      if (!Number.isInteger(userId) || userId <= 0) {
+        return res.status(400).json({ error: 'Invalid user id' });
+      }
+      if (userId === req.user.id) {
+        return res.status(400).json({ error: 'You cannot delete your own active admin account' });
+      }
+
+      const result = await db.query(
+        'DELETE FROM users WHERE id = $1 RETURNING id, username, full_name, role',
+        [userId]
+      );
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+      return res.json({ deleted: result.rows[0] });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   return router;
 }
 

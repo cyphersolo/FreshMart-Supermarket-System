@@ -19,6 +19,7 @@
     suppliers: [],
     orders: [],
     users: [],
+    editingUserId: null,
     cart: [],
   };
 
@@ -309,21 +310,71 @@
       .join('');
   }
 
+  function resetUserForm() {
+    state.editingUserId = null;
+    const form = document.getElementById('userForm');
+    form.reset();
+    document.getElementById('userFormTitle').textContent = 'Create Staff Account';
+    document.getElementById('newUsername').disabled = false;
+    document.getElementById('userActiveRow').classList.add('hidden');
+    document.getElementById('newPasswordLabel').textContent = 'Password (min 6 chars)';
+    document.getElementById('newPassword').required = true;
+    document.getElementById('userSubmitBtn').textContent = 'Create User';
+    document.getElementById('cancelEditUserBtn').classList.add('hidden');
+  }
+
+  window.startEditUser = function (userId) {
+    const user = state.users.find((u) => u.id === userId);
+    if (!user) return;
+    state.editingUserId = user.id;
+    document.getElementById('userFormTitle').textContent = `Edit Account: ${user.username}`;
+    document.getElementById('newUsername').value = user.username;
+    document.getElementById('newUsername').disabled = true;
+    document.getElementById('newFullName').value = user.full_name;
+    document.getElementById('newRole').value = user.role;
+    document.getElementById('newActive').value = String(user.active);
+    document.getElementById('userActiveRow').classList.remove('hidden');
+    document.getElementById('newPasswordLabel').textContent = 'New Password (optional)';
+    document.getElementById('newPassword').value = '';
+    document.getElementById('newPassword').required = false;
+    document.getElementById('userSubmitBtn').textContent = 'Save Changes';
+    document.getElementById('cancelEditUserBtn').classList.remove('hidden');
+  };
+
+  window.deleteUserAccount = async function (userId, username) {
+    if (!window.confirm(`Delete staff account "${username}"?`)) return;
+    try {
+      await api(`/api/users/${userId}`, { method: 'DELETE' });
+      if (state.editingUserId === userId) {
+        resetUserForm();
+      }
+      showToast(`Deleted user "${username}"`);
+      await loadUsers();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  };
+
   async function loadUsers() {
     if (!state.user || !canAccessTab(state.user.role, 'users')) return;
     const data = await api('/api/users');
     state.users = data.users;
     document.getElementById('usersBody').innerHTML = state.users
-      .map(
-        (u) => `
+      .map((u) => {
+        const isSelf = state.user && u.id === state.user.id;
+        return `
         <tr>
           <td>${u.username}</td>
           <td>${u.full_name}</td>
           <td><span class="badge badge-ok">${getRoleDisplayName(u.role)}</span></td>
-          <td>${u.active ? 'Active' : 'Disabled'}</td>
+          <td><span class="badge ${u.active ? 'badge-ok' : 'badge-danger'}">${u.active ? 'Active' : 'Disabled'}</span></td>
+          <td class="inline-controls">
+            <button class="btn-small" type="button" onclick="window.startEditUser(${u.id})">Edit</button>
+            ${isSelf ? '<span class="muted">You</span>' : `<button class="btn-danger-small" type="button" onclick="window.deleteUserAccount(${u.id}, '${u.username}')">Delete</button>`}
+          </td>
         </tr>
-      `
-      )
+      `;
+      })
       .join('');
   }
 
@@ -453,22 +504,39 @@
   document.getElementById('userForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      await api('/api/users', {
-        method: 'POST',
-        body: JSON.stringify({
-          username: document.getElementById('newUsername').value,
+      if (state.editingUserId) {
+        const body = {
           full_name: document.getElementById('newFullName').value,
           role: document.getElementById('newRole').value,
-          password: document.getElementById('newPassword').value,
-        }),
-      });
-      e.target.reset();
-      showToast('Staff user created');
+          active: document.getElementById('newActive').value === 'true',
+        };
+        const pwd = document.getElementById('newPassword').value;
+        if (pwd) body.password = pwd;
+        await api(`/api/users/${state.editingUserId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        });
+        showToast('Staff account updated');
+      } else {
+        await api('/api/users', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: document.getElementById('newUsername').value,
+            full_name: document.getElementById('newFullName').value,
+            role: document.getElementById('newRole').value,
+            password: document.getElementById('newPassword').value,
+          }),
+        });
+        showToast('Staff user created');
+      }
+      resetUserForm();
       await loadUsers();
     } catch (err) {
       showToast(err.message, true);
     }
   });
+
+  document.getElementById('cancelEditUserBtn').addEventListener('click', resetUserForm);
 
   document.getElementById('refreshInvBtn').addEventListener('click', loadProducts);
   document.getElementById('loadReportBtn').addEventListener('click', loadDailyReport);
