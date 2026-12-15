@@ -27,29 +27,31 @@ body {
   color: #fff;
   padding: 1rem 2rem;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  overflow-x: auto;
 }
 
-.brand { display: flex; align-items: center; gap: 0.9rem; }
+.brand { display: flex; align-items: center; gap: 0.9rem; flex-shrink: 0; }
 .logo {
   width: 44px; height: 44px; border-radius: 10px;
   background: var(--accent); display: grid; place-items: center;
   font-weight: 800; letter-spacing: 1px;
 }
-.topbar h1 { margin: 0; font-size: 1.2rem; }
-.subtitle { margin: 0.15rem 0 0; font-size: 0.82rem; color: #b7d3c5; }
+.topbar h1 { margin: 0; font-size: 1.2rem; white-space: nowrap; }
+.subtitle { margin: 0.15rem 0 0; font-size: 0.82rem; color: #b7d3c5; white-space: nowrap; }
 
-.controls { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.controls { display: flex; align-items: center; gap: 0.75rem; flex-wrap: nowrap; flex-shrink: 0; }
+.controls label { white-space: nowrap; }
 .controls select {
   padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid #2e5945;
   background: #173a2b; color: #fff;
 }
 
 .tabs {
-  display: flex; gap: 0.5rem; padding: 0.75rem 2rem;
+  display: flex; flex-wrap: nowrap; gap: 0.5rem; padding: 0.75rem 2rem;
   background: var(--surface); border-bottom: 1px solid var(--border);
   overflow-x: auto;
 }
@@ -57,17 +59,17 @@ body {
   border: 1px solid transparent; background: transparent;
   padding: 0.55rem 1rem; border-radius: 8px; cursor: pointer;
   font-weight: 600; color: var(--muted);
+  white-space: nowrap; flex-shrink: 0;
 }
 .tab.active {
   background: var(--ok-bg); color: var(--ok-ink); border-color: #b7e4cb;
 }
 
-.container { max-width: 1200px; margin: 1.5rem auto; padding: 0 1.25rem; }
+.container { max-width: 1360px; margin: 1.5rem auto; padding: 0 1.25rem; overflow-x: auto; }
 .panel { display: none; }
 .panel.active { display: block; }
 
-.grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 1.25rem; }
-@media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+.grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 1.25rem; min-width: 680px; }
 
 .card {
   background: var(--surface); border: 1px solid var(--border);
@@ -116,7 +118,7 @@ body {
 .badge-warning { background: var(--warn-bg); color: var(--warn-ink); }
 .badge-danger { background: var(--danger-bg); color: var(--danger-ink); }
 
-.stats-row { display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.stats-row { display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: nowrap; overflow-x: auto; }
 .stat-box {
   flex: 1; min-width: 180px; background: var(--bg);
   border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem;
