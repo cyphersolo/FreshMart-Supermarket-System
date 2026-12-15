@@ -133,3 +133,19 @@ body {
 }
 .toast.error { background: var(--danger-bg); color: var(--danger-ink); border-color: #f3c1c1; }
 .hidden { display: none; }
+
+@media print {
+  body { background: #fff; }
+  .tabs, .controls, .no-print, .toast, .btn-small { display: none !important; }
+  .topbar {
+    background: #fff;
+    color: #17231c;
+    border-bottom: 2px solid var(--accent);
+    padding: 0 0 0.75rem 0;
+  }
+  .subtitle { color: var(--muted); }
+  .logo { background: var(--accent); color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .container { max-width: 100%; margin: 1rem 0; padding: 0; overflow: visible; }
+  .card { border: none; box-shadow: none; padding: 0; }
+  .stats-row { overflow: visible; }
+}

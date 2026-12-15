@@ -320,6 +320,9 @@
 
   document.getElementById('refreshInvBtn').addEventListener('click', loadProducts);
   document.getElementById('loadReportBtn').addEventListener('click', loadDailyReport);
+  document.getElementById('printReportBtn').addEventListener('click', () => {
+    window.print();
+  });
 
   async function init() {
     await checkHealth();
