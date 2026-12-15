@@ -1,9 +1,10 @@
 const express = require('express');
+const { requireRole } = require('../middleware/auth');
 
 function createReportsRouter(db) {
   const router = express.Router();
 
-  router.get('/daily-sales', async (req, res, next) => {
+  router.get('/daily-sales', requireRole('ADMIN'), async (req, res, next) => {
     try {
       const dateStr = req.query.date || new Date().toISOString().slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {

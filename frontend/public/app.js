@@ -1,13 +1,24 @@
 (function () {
-  const { formatRwf, calculateCartTotal, formatStockStatus } = window.FreshMartUtils;
+  const {
+    formatRwf,
+    calculateCartTotal,
+    formatStockStatus,
+    canAccessTab,
+    getRoleDisplayName,
+  } = window.FreshMartUtils;
+
+  const TOKEN_KEY = 'freshmart_auth_token';
 
   const state = {
+    token: sessionStorage.getItem(TOKEN_KEY) || null,
+    user: null,
     branches: [],
     selectedBranchId: 1,
     products: [],
     customers: [],
     suppliers: [],
     orders: [],
+    users: [],
     cart: [],
   };
 
@@ -19,11 +30,16 @@
   }
 
   async function api(path, options = {}) {
-    const res = await fetch(path, {
-      headers: { 'Content-Type': 'application/json' },
-      ...options,
-    });
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+    if (state.token) {
+      headers.Authorization = `Bearer ${state.token}`;
+    }
+    const res = await fetch(path, { ...options, headers });
     const data = await res.json();
+    if (res.status === 401 && path !== '/api/auth/login') {
+      logout();
+      throw new Error(data.error || 'Session expired, please sign in again');
+    }
     if (!res.ok) throw new Error(data.error || 'Request failed');
     return data;
   }
@@ -31,13 +47,67 @@
   async function checkHealth() {
     const badge = document.getElementById('apiStatus');
     try {
-      await api('/api/branches');
-      badge.textContent = 'API Connected';
-      badge.className = 'badge badge-ok';
+      const res = await fetch('/api/auth/me', {
+        headers: state.token ? { Authorization: `Bearer ${state.token}` } : {},
+      });
+      if (res.status === 200 || res.status === 401) {
+        badge.textContent = 'API Connected';
+        badge.className = 'badge badge-ok';
+      } else {
+        throw new Error('Offline');
+      }
     } catch {
       badge.textContent = 'API Offline';
       badge.className = 'badge badge-danger';
     }
+  }
+
+  function applyRolePermissions() {
+    const role = state.user ? state.user.role : null;
+    let firstVisibleTab = null;
+
+    document.querySelectorAll('.tab').forEach((btn) => {
+      const tabName = btn.dataset.tab;
+      const allowed = canAccessTab(role, tabName);
+      btn.classList.toggle('hidden', !allowed);
+      btn.classList.remove('active');
+      if (allowed && !firstVisibleTab) {
+        firstVisibleTab = tabName;
+      }
+    });
+
+    document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+    if (firstVisibleTab) {
+      const firstBtn = document.querySelector(`.tab[data-tab="${firstVisibleTab}"]`);
+      const firstPanel = document.getElementById(`tab-${firstVisibleTab}`);
+      if (firstBtn) firstBtn.classList.add('active');
+      if (firstPanel) firstPanel.classList.add('active');
+    }
+  }
+
+  function setAuthenticatedUI(user) {
+    state.user = user;
+    document.getElementById('loginSection').classList.add('hidden');
+    document.getElementById('appShell').classList.remove('hidden');
+    document.getElementById('branchControl').classList.remove('hidden');
+    document.getElementById('userBadgeWrap').classList.remove('hidden');
+
+    document.getElementById('userRoleBadge').textContent = getRoleDisplayName(user.role);
+    document.getElementById('userNameLabel').textContent = user.full_name;
+    document.getElementById('posCashier').value = user.full_name;
+
+    applyRolePermissions();
+  }
+
+  function logout() {
+    state.token = null;
+    state.user = null;
+    state.cart = [];
+    sessionStorage.removeItem(TOKEN_KEY);
+    document.getElementById('appShell').classList.add('hidden');
+    document.getElementById('branchControl').classList.add('hidden');
+    document.getElementById('userBadgeWrap').classList.add('hidden');
+    document.getElementById('loginSection').classList.remove('hidden');
   }
 
   async function loadBranches() {
@@ -125,6 +195,7 @@
 
   function renderInventory() {
     const body = document.getElementById('inventoryBody');
+    const canRestock = state.user && canAccessTab(state.user.role, 'inventory');
     body.innerHTML = state.products
       .map((p) => {
         const status = formatStockStatus(p.quantity, p.reorder_level);
@@ -136,7 +207,7 @@
             <td>${formatRwf(p.unit_price)}</td>
             <td>${p.quantity}</td>
             <td><span class="badge badge-${status.tone}">${status.label}</span></td>
-            <td><button class="btn-small" onclick="window.restockProduct(${p.id}, ${p.quantity + 20})">+20 Units</button></td>
+            <td>${canRestock ? `<button class="btn-small" onclick="window.restockProduct(${p.id}, ${p.quantity + 20})">+20 Units</button>` : '-'}</td>
           </tr>
         `;
       })
@@ -157,6 +228,7 @@
   };
 
   async function loadCustomers() {
+    if (!state.user || !canAccessTab(state.user.role, 'loyalty')) return;
     const data = await api('/api/customers');
     state.customers = data.customers;
     document.getElementById('posCustomer').innerHTML =
@@ -169,6 +241,7 @@
   }
 
   async function loadSuppliersAndOrders() {
+    if (!state.user || !canAccessTab(state.user.role, 'suppliers')) return;
     const [supData, ordData] = await Promise.all([
       api('/api/suppliers'),
       api(`/api/supplier-orders?branch_id=${state.selectedBranchId}`),
@@ -212,6 +285,7 @@
   };
 
   async function loadDailyReport() {
+    if (!state.user || !canAccessTab(state.user.role, 'reports')) return;
     const dateInput = document.getElementById('reportDate');
     const date = dateInput.value || new Date().toISOString().slice(0, 10);
     dateInput.value = date;
@@ -236,6 +310,66 @@
       )
       .join('');
   }
+
+  async function loadUsers() {
+    if (!state.user || !canAccessTab(state.user.role, 'users')) return;
+    const data = await api('/api/users');
+    state.users = data.users;
+    document.getElementById('usersBody').innerHTML = state.users
+      .map(
+        (u) => `
+        <tr>
+          <td>${u.username}</td>
+          <td>${u.full_name}</td>
+          <td><span class="badge badge-ok">${getRoleDisplayName(u.role)}</span></td>
+          <td>${u.active ? 'Active' : 'Disabled'}</td>
+        </tr>
+      `
+      )
+      .join('');
+  }
+
+  async function loadAuthorizedData() {
+    await loadBranches();
+    await Promise.all([
+      loadProducts(),
+      loadCustomers(),
+      loadSuppliersAndOrders(),
+      loadDailyReport(),
+      loadUsers(),
+    ]);
+  }
+
+  document.querySelectorAll('.quick-role-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('loginUsername').value = btn.dataset.user;
+      document.getElementById('loginPassword').value = btn.dataset.pass;
+    });
+  });
+
+  document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('loginError');
+    errEl.classList.add('hidden');
+    try {
+      const data = await api('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: document.getElementById('loginUsername').value,
+          password: document.getElementById('loginPassword').value,
+        }),
+      });
+      state.token = data.token;
+      sessionStorage.setItem(TOKEN_KEY, data.token);
+      setAuthenticatedUI(data.user);
+      await loadAuthorizedData();
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('logoutBtn').addEventListener('click', logout);
 
   document.querySelectorAll('.tab').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -265,7 +399,7 @@
         body: JSON.stringify({
           branch_id: state.selectedBranchId,
           customer_id: customerVal ? Number(customerVal) : null,
-          cashier_name: document.getElementById('posCashier').value || 'Cashier-1',
+          cashier_name: document.getElementById('posCashier').value || state.user.full_name,
           payment_method: document.getElementById('posPayment').value,
           items: state.cart.map((c) => ({ product_id: c.product_id, quantity: c.quantity })),
         }),
@@ -318,6 +452,26 @@
     }
   });
 
+  document.getElementById('userForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: document.getElementById('newUsername').value,
+          full_name: document.getElementById('newFullName').value,
+          role: document.getElementById('newRole').value,
+          password: document.getElementById('newPassword').value,
+        }),
+      });
+      e.target.reset();
+      showToast('Staff user created');
+      await loadUsers();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
   document.getElementById('refreshInvBtn').addEventListener('click', loadProducts);
   document.getElementById('loadReportBtn').addEventListener('click', loadDailyReport);
   document.getElementById('printReportBtn').addEventListener('click', () => {
@@ -326,8 +480,14 @@
 
   async function init() {
     await checkHealth();
-    await loadBranches();
-    await Promise.all([loadProducts(), loadCustomers(), loadSuppliersAndOrders(), loadDailyReport()]);
+    if (!state.token) return;
+    try {
+      const me = await api('/api/auth/me');
+      setAuthenticatedUI(me.user);
+      await loadAuthorizedData();
+    } catch {
+      logout();
+    }
   }
 
   init().catch((err) => showToast(err.message, true));

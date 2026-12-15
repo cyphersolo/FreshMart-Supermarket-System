@@ -1,12 +1,13 @@
 const express = require('express');
 const { calculateLoyaltyPoints, determineLoyaltyTier } = require('../utils/loyalty');
+const { requireRole } = require('../middleware/auth');
 
 const ALLOWED_PAYMENT_METHODS = new Set(['CASH', 'MOBILE_MONEY', 'CARD']);
 
 function createSalesRouter(db) {
   const router = express.Router();
 
-  router.get('/', async (req, res, next) => {
+  router.get('/', requireRole('ADMIN', 'CASHIER'), async (req, res, next) => {
     try {
       const branchId = req.query.branch_id ? Number(req.query.branch_id) : null;
       const limit = Math.min(Number(req.query.limit || 25), 100);
@@ -38,7 +39,7 @@ function createSalesRouter(db) {
     }
   });
 
-  router.post('/', async (req, res, next) => {
+  router.post('/', requireRole('ADMIN', 'CASHIER'), async (req, res, next) => {
     try {
       const {
         branch_id,

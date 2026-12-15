@@ -1,5 +1,6 @@
 const express = require('express');
 const { isLowStock } = require('../utils/loyalty');
+const { requireRole } = require('../middleware/auth');
 
 function createInventoryRouter(db) {
   const router = express.Router();
@@ -38,7 +39,7 @@ function createInventoryRouter(db) {
     }
   });
 
-  router.post('/products', async (req, res, next) => {
+  router.post('/products', requireRole('ADMIN', 'STOCK_MANAGER'), async (req, res, next) => {
     try {
       const { sku, name, category, unit_price, reorder_level = 15, initial_quantity = 0 } = req.body;
       if (!sku || !name || !category || unit_price === undefined) {
@@ -74,7 +75,7 @@ function createInventoryRouter(db) {
     }
   });
 
-  router.patch('/inventory/:branchId/:productId', async (req, res, next) => {
+  router.patch('/inventory/:branchId/:productId', requireRole('ADMIN', 'STOCK_MANAGER'), async (req, res, next) => {
     try {
       const branchId = Number(req.params.branchId);
       const productId = Number(req.params.productId);

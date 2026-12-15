@@ -78,6 +78,17 @@ CREATE TABLE IF NOT EXISTS sale_items (
     line_total NUMERIC(12, 2) NOT NULL CHECK (line_total >= 0)
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(60) UNIQUE NOT NULL,
+    full_name VARCHAR(150) NOT NULL,
+    role VARCHAR(30) NOT NULL CHECK (role IN ('ADMIN', 'STOCK_MANAGER', 'CASHIER')),
+    branch_id INTEGER REFERENCES branches(id),
+    password_hash TEXT NOT NULL,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_sales_branch_created ON sales(branch_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_inventory_branch ON branch_inventory(branch_id);
 

@@ -2,6 +2,9 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 
+const { requireAuth } = require('./middleware/auth');
+const { createAuthRouter } = require('./routes/auth');
+const { createUsersRouter } = require('./routes/users');
 const { createBranchesRouter } = require('./routes/branches');
 const { createInventoryRouter } = require('./routes/inventory');
 const { createSalesRouter } = require('./routes/sales');
@@ -34,6 +37,10 @@ function createApp(db) {
     }
   });
 
+  app.use('/api/auth', createAuthRouter(db));
+
+  app.use('/api', requireAuth);
+  app.use('/api/users', createUsersRouter(db));
   app.use('/api/branches', createBranchesRouter(db));
   app.use('/api', createInventoryRouter(db));
   app.use('/api/sales', createSalesRouter(db));

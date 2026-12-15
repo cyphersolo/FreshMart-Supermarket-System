@@ -1,8 +1,10 @@
 const express = require('express');
 const { determineLoyaltyTier } = require('../utils/loyalty');
+const { requireRole } = require('../middleware/auth');
 
 function createCustomersRouter(db) {
   const router = express.Router();
+  router.use(requireRole('ADMIN', 'CASHIER'));
 
   router.get('/', async (_req, res, next) => {
     try {

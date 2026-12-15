@@ -1,7 +1,9 @@
 const express = require('express');
+const { requireRole } = require('../middleware/auth');
 
 function createSuppliersRouter(db) {
   const router = express.Router();
+  router.use(requireRole('ADMIN', 'STOCK_MANAGER'));
 
   router.get('/suppliers', async (_req, res, next) => {
     try {

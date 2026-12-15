@@ -12,178 +12,255 @@
       <div class="logo">FM</div>
       <div>
         <h1>FreshMart Supermarket System</h1>
-        <p class="subtitle">Kigali 3-Branch Operations &bull; Zero-Downtime Platform</p>
+        <p class="subtitle">Kigali 3-Branch Operations &bull; Role-Based Access Platform</p>
       </div>
     </div>
     <div class="controls">
-      <label for="branchSelect">Active Branch</label>
-      <select id="branchSelect"></select>
+      <div id="branchControl" class="inline-controls hidden">
+        <label for="branchSelect">Active Branch</label>
+        <select id="branchSelect"></select>
+      </div>
+      <div id="userBadgeWrap" class="inline-controls hidden">
+        <span id="userRoleBadge" class="badge badge-ok"></span>
+        <span id="userNameLabel" class="user-name"></span>
+        <button id="logoutBtn" class="btn-secondary" type="button">Logout</button>
+      </div>
       <span id="apiStatus" class="badge badge-ok">Checking API...</span>
     </div>
   </header>
 
-  <nav class="tabs" aria-label="FreshMart Modules">
-    <button class="tab active" data-tab="pos">Point of Sale (POS)</button>
-    <button class="tab" data-tab="inventory">Inventory Control</button>
-    <button class="tab" data-tab="suppliers">Supplier Ordering</button>
-    <button class="tab" data-tab="loyalty">Customer Loyalty</button>
-    <button class="tab" data-tab="reports">Daily Sales Report</button>
-  </nav>
-
-  <main class="container">
-    <div id="toast" class="toast hidden"></div>
-
-    <!-- POS TAB -->
-    <section id="tab-pos" class="panel active">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Branch Catalog</h2>
-          <div id="posCatalog" class="catalog-grid"></div>
+  <!-- LOGIN VIEW -->
+  <section id="loginSection" class="login-wrap">
+    <div class="card login-card">
+      <h2>Sign In to FreshMart</h2>
+      <p class="muted">Select a role below or enter your staff credentials.</p>
+      <div class="quick-roles">
+        <button type="button" class="btn-secondary quick-role-btn" data-user="admin" data-pass="Admin@123">Admin</button>
+        <button type="button" class="btn-secondary quick-role-btn" data-user="stockmanager" data-pass="Stock@123">Stock Manager</button>
+        <button type="button" class="btn-secondary quick-role-btn" data-user="cashier" data-pass="Cashier@123">Cashier</button>
+      </div>
+      <form id="loginForm">
+        <div class="form-row">
+          <label for="loginUsername">Username</label>
+          <input id="loginUsername" type="text" placeholder="admin / stockmanager / cashier" required />
         </div>
+        <div class="form-row">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" type="password" placeholder="Enter password" required />
+        </div>
+        <div id="loginError" class="toast error hidden"></div>
+        <button type="submit" class="btn-primary full-width">Sign In</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- AUTHENTICATED APP SHELL -->
+  <div id="appShell" class="hidden">
+    <nav class="tabs" aria-label="FreshMart Modules">
+      <button class="tab" data-tab="pos">Point of Sale (POS)</button>
+      <button class="tab" data-tab="inventory">Inventory Control</button>
+      <button class="tab" data-tab="suppliers">Supplier Ordering</button>
+      <button class="tab" data-tab="loyalty">Customer Loyalty</button>
+      <button class="tab" data-tab="reports">Daily Sales Report</button>
+      <button class="tab" data-tab="users">Users &amp; Roles</button>
+    </nav>
+
+    <main class="container">
+      <div id="toast" class="toast hidden"></div>
+
+      <!-- POS TAB -->
+      <section id="tab-pos" class="panel">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Branch Catalog</h2>
+            <div id="posCatalog" class="catalog-grid"></div>
+          </div>
+          <div class="card">
+            <h2>POS Checkout</h2>
+            <div class="form-row">
+              <label for="posCustomer">Loyalty Customer (Optional)</label>
+              <select id="posCustomer">
+                <option value="">Walk-in Customer</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="posPayment">Payment Method</label>
+              <select id="posPayment">
+                <option value="MOBILE_MONEY">MTN / Airtel Mobile Money</option>
+                <option value="CASH">Cash (RWF)</option>
+                <option value="CARD">Bank Card</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="posCashier">Cashier</label>
+              <input id="posCashier" type="text" value="Diane Cashier" />
+            </div>
+            <table class="table">
+              <thead>
+                <tr><th>Item</th><th>Qty</th><th>Subtotal</th><th></th></tr>
+              </thead>
+              <tbody id="cartBody"></tbody>
+            </table>
+            <div class="checkout-footer">
+              <div>
+                <span class="muted">Total</span>
+                <strong id="cartTotal">0 RWF</strong>
+              </div>
+              <button id="checkoutBtn" class="btn-primary" type="button">Complete Sale</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- INVENTORY TAB -->
+      <section id="tab-inventory" class="panel">
         <div class="card">
-          <h2>POS Checkout</h2>
-          <div class="form-row">
-            <label for="posCustomer">Loyalty Customer (Optional)</label>
-            <select id="posCustomer">
-              <option value="">Walk-in Customer</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label for="posPayment">Payment Method</label>
-            <select id="posPayment">
-              <option value="MOBILE_MONEY">MTN / Airtel Mobile Money</option>
-              <option value="CASH">Cash (RWF)</option>
-              <option value="CARD">Bank Card</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label for="posCashier">Cashier</label>
-            <input id="posCashier" type="text" value="Diane N." />
+          <div class="card-header">
+            <h2>Branch Inventory Levels</h2>
+            <button id="refreshInvBtn" class="btn-secondary" type="button">Refresh</button>
           </div>
           <table class="table">
             <thead>
-              <tr><th>Item</th><th>Qty</th><th>Subtotal</th><th></th></tr>
+              <tr><th>SKU</th><th>Product</th><th>Category</th><th>Unit Price</th><th>Stock</th><th>Status</th><th>Restock</th></tr>
             </thead>
-            <tbody id="cartBody"></tbody>
+            <tbody id="inventoryBody"></tbody>
           </table>
-          <div class="checkout-footer">
-            <div>
-              <span class="muted">Total</span>
-              <strong id="cartTotal">0 RWF</strong>
-            </div>
-            <button id="checkoutBtn" class="btn-primary">Complete Sale</button>
+        </div>
+      </section>
+
+      <!-- SUPPLIERS TAB -->
+      <section id="tab-suppliers" class="panel">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Create Supplier Purchase Order</h2>
+            <form id="supplierOrderForm">
+              <div class="form-row">
+                <label for="orderSupplier">Supplier</label>
+                <select id="orderSupplier" required></select>
+              </div>
+              <div class="form-row">
+                <label for="orderProduct">Product</label>
+                <select id="orderProduct" required></select>
+              </div>
+              <div class="form-row">
+                <label for="orderQty">Quantity</label>
+                <input id="orderQty" type="number" min="1" value="25" required />
+              </div>
+              <div class="form-row">
+                <label for="orderCost">Unit Cost (RWF)</label>
+                <input id="orderCost" type="number" min="0" value="1000" required />
+              </div>
+              <button type="submit" class="btn-primary">Place Supplier Order</button>
+            </form>
+          </div>
+          <div class="card">
+            <h2>Supplier Orders</h2>
+            <table class="table">
+              <thead>
+                <tr><th>Supplier</th><th>Product</th><th>Qty</th><th>Status</th><th>Action</th></tr>
+              </thead>
+              <tbody id="ordersBody"></tbody>
+            </table>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- INVENTORY TAB -->
-    <section id="tab-inventory" class="panel">
-      <div class="card">
-        <div class="card-header">
-          <h2>Branch Inventory Levels</h2>
-          <button id="refreshInvBtn" class="btn-secondary">Refresh</button>
-        </div>
-        <table class="table">
-          <thead>
-            <tr><th>SKU</th><th>Product</th><th>Category</th><th>Unit Price</th><th>Stock</th><th>Status</th><th>Restock</th></tr>
-          </thead>
-          <tbody id="inventoryBody"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- SUPPLIERS TAB -->
-    <section id="tab-suppliers" class="panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Create Supplier Purchase Order</h2>
-          <form id="supplierOrderForm">
-            <div class="form-row">
-              <label for="orderSupplier">Supplier</label>
-              <select id="orderSupplier" required></select>
-            </div>
-            <div class="form-row">
-              <label for="orderProduct">Product</label>
-              <select id="orderProduct" required></select>
-            </div>
-            <div class="form-row">
-              <label for="orderQty">Quantity</label>
-              <input id="orderQty" type="number" min="1" value="25" required />
-            </div>
-            <div class="form-row">
-              <label for="orderCost">Unit Cost (RWF)</label>
-              <input id="orderCost" type="number" min="0" value="1000" required />
-            </div>
-            <button type="submit" class="btn-primary">Place Supplier Order</button>
-          </form>
-        </div>
-        <div class="card">
-          <h2>Supplier Orders</h2>
-          <table class="table">
-            <thead>
-              <tr><th>Supplier</th><th>Product</th><th>Qty</th><th>Status</th><th>Action</th></tr>
-            </thead>
-            <tbody id="ordersBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- LOYALTY TAB -->
-    <section id="tab-loyalty" class="panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Register Loyalty Member</h2>
-          <form id="customerForm">
-            <div class="form-row">
-              <label for="custName">Full Name</label>
-              <input id="custName" type="text" placeholder="e.g. Eric Nshimiyimana" required />
-            </div>
-            <div class="form-row">
-              <label for="custPhone">Phone Number</label>
-              <input id="custPhone" type="text" placeholder="+250788..." required />
-            </div>
-            <div class="form-row">
-              <label for="custEmail">Email</label>
-              <input id="custEmail" type="email" placeholder="eric@example.rw" />
-            </div>
-            <button type="submit" class="btn-primary">Register Customer</button>
-          </form>
-        </div>
-        <div class="card">
-          <h2>Loyalty Members</h2>
-          <table class="table">
-            <thead>
-              <tr><th>Name</th><th>Phone</th><th>Tier</th><th>Points</th></tr>
-            </thead>
-            <tbody id="customersBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- REPORTS TAB -->
-    <section id="tab-reports" class="panel">
-      <div class="card">
-        <div class="card-header">
-          <h2>Daily Sales Report (All Kigali Branches)</h2>
-          <div class="inline-controls no-print">
-            <input id="reportDate" type="date" />
-            <button id="loadReportBtn" class="btn-secondary" type="button">Load Report</button>
-            <button id="printReportBtn" class="btn-primary" type="button">Print / Save PDF</button>
+      <!-- LOYALTY TAB -->
+      <section id="tab-loyalty" class="panel">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Register Loyalty Member</h2>
+            <form id="customerForm">
+              <div class="form-row">
+                <label for="custName">Full Name</label>
+                <input id="custName" type="text" placeholder="e.g. Eric Nshimiyimana" required />
+              </div>
+              <div class="form-row">
+                <label for="custPhone">Phone Number</label>
+                <input id="custPhone" type="text" placeholder="+250788..." required />
+              </div>
+              <div class="form-row">
+                <label for="custEmail">Email</label>
+                <input id="custEmail" type="email" placeholder="eric@example.rw" />
+              </div>
+              <button type="submit" class="btn-primary">Register Customer</button>
+            </form>
+          </div>
+          <div class="card">
+            <h2>Loyalty Members</h2>
+            <table class="table">
+              <thead>
+                <tr><th>Name</th><th>Phone</th><th>Tier</th><th>Points</th></tr>
+              </thead>
+              <tbody id="customersBody"></tbody>
+            </table>
           </div>
         </div>
-        <div id="reportStats" class="stats-row"></div>
-        <table class="table">
-          <thead>
-            <tr><th>Branch Code</th><th>Branch Name</th><th>Transactions</th><th>Total Revenue</th><th>Loyalty Points</th></tr>
-          </thead>
-          <tbody id="reportBody"></tbody>
-        </table>
-      </div>
-    </section>
-  </main>
+      </section>
+
+      <!-- REPORTS TAB -->
+      <section id="tab-reports" class="panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Daily Sales Report (All Kigali Branches)</h2>
+            <div class="inline-controls no-print">
+              <input id="reportDate" type="date" />
+              <button id="loadReportBtn" class="btn-secondary" type="button">Load Report</button>
+              <button id="printReportBtn" class="btn-primary" type="button">Print / Save PDF</button>
+            </div>
+          </div>
+          <div id="reportStats" class="stats-row"></div>
+          <table class="table">
+            <thead>
+              <tr><th>Branch Code</th><th>Branch Name</th><th>Transactions</th><th>Total Revenue</th><th>Loyalty Points</th></tr>
+            </thead>
+            <tbody id="reportBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- USERS TAB (ADMIN ONLY) -->
+      <section id="tab-users" class="panel">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Create Staff Account</h2>
+            <form id="userForm">
+              <div class="form-row">
+                <label for="newUsername">Username</label>
+                <input id="newUsername" type="text" placeholder="e.g. cashier2" required />
+              </div>
+              <div class="form-row">
+                <label for="newFullName">Full Name</label>
+                <input id="newFullName" type="text" placeholder="e.g. Alice Uwera" required />
+              </div>
+              <div class="form-row">
+                <label for="newRole">Role</label>
+                <select id="newRole">
+                  <option value="CASHIER">Cashier</option>
+                  <option value="STOCK_MANAGER">Stock Manager</option>
+                  <option value="ADMIN">Admin</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="newPassword">Password (min 6 chars)</label>
+                <input id="newPassword" type="password" minlength="6" required />
+              </div>
+              <button type="submit" class="btn-primary">Create User</button>
+            </form>
+          </div>
+          <div class="card">
+            <h2>System Users</h2>
+            <table class="table">
+              <thead>
+                <tr><th>Username</th><th>Full Name</th><th>Role</th><th>Status</th></tr>
+              </thead>
+              <tbody id="usersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <script src="/utils.js"></script>
   <script src="/app.js"></script>

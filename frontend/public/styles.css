@@ -132,7 +132,24 @@ body {
   background: var(--ok-bg); color: var(--ok-ink); border: 1px solid #b7e4cb; font-weight: 600;
 }
 .toast.error { background: var(--danger-bg); color: var(--danger-ink); border-color: #f3c1c1; }
-.hidden { display: none; }
+.hidden { display: none !important; }
+
+.user-name { font-size: 0.88rem; color: #e6f2ec; white-space: nowrap; }
+.login-wrap {
+  min-height: calc(100vh - 80px);
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+.login-card { width: 100%; max-width: 440px; }
+.quick-roles {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  flex-wrap: nowrap;
+}
+.quick-role-btn { flex: 1; white-space: nowrap; }
+.full-width { width: 100%; }
 
 @media print {
   body { background: #fff; }

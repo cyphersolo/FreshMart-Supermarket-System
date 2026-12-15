@@ -1,8 +1,14 @@
 const request = require('supertest');
 const { createApp } = require('../../src/app');
+const { hashPassword, ROLES } = require('../../src/utils/auth');
 
 function createMockDb() {
   const state = {
+    users: [
+      { id: 1, username: 'admin', full_name: 'Kigali Operations Admin', role: ROLES.ADMIN, branch_id: 1, password_hash: hashPassword('Admin@123'), active: true },
+      { id: 2, username: 'stockmanager', full_name: 'Jean Stock Manager', role: ROLES.STOCK_MANAGER, branch_id: 1, password_hash: hashPassword('Stock@123'), active: true },
+      { id: 3, username: 'cashier', full_name: 'Diane Cashier', role: ROLES.CASHIER, branch_id: 1, password_hash: hashPassword('Cashier@123'), active: true },
+    ],
     branches: [
       { id: 1, code: 'KH-01', name: 'FreshMart Kigali Heights', location: 'KG 7 Ave', phone: '+250788100001' },
       { id: 2, code: 'KM-02', name: 'FreshMart Kimironko', location: 'KG 11 Ave', phone: '+250788100002' },
@@ -29,6 +35,29 @@ function createMockDb() {
     const q = sql.replace(/\s+/g, ' ').trim();
 
     if (q === 'SELECT 1') return { rows: [{ '?column?': 1 }] };
+    if (q.includes('FROM users WHERE LOWER(username) = LOWER($1)')) {
+      const user = state.users.find((u) => u.username.toLowerCase() === String(params[0]).toLowerCase());
+      return { rows: user ? [user] : [] };
+    }
+    if (q.includes('FROM users u LEFT JOIN branches b')) {
+      return {
+        rows: state.users.map((u) => ({
+          id: u.id,
+          username: u.username,
+          full_name: u.full_name,
+          role: u.role,
+          branch_id: u.branch_id,
+          branch_name: 'FreshMart Kigali Heights',
+          active: u.active,
+        })),
+      };
+    }
+    if (q.startsWith('INSERT INTO users')) {
+      const [username, full_name, role, branch_id, password_hash] = params;
+      const user = { id: state.users.length + 1, username, full_name, role, branch_id, password_hash, active: true };
+      state.users.push(user);
+      return { rows: [user] };
+    }
     if (q.startsWith('SELECT id, code, name, location, phone FROM branches')) {
       return { rows: state.branches };
     }
@@ -52,6 +81,17 @@ function createMockDb() {
       const inv = state.inventory.find((i) => i.branch_id === branchId && i.product_id === productId);
       if (inv) inv.quantity -= qty;
       return { rows: [] };
+    }
+    if (q.startsWith('INSERT INTO branch_inventory') && q.includes('DO UPDATE SET quantity = EXCLUDED.quantity')) {
+      const [branchId, productId, qty] = params;
+      const inv = state.inventory.find((i) => i.branch_id === branchId && i.product_id === productId);
+      if (inv) {
+        inv.quantity = qty;
+        return { rows: [inv] };
+      }
+      const created = { branch_id: branchId, product_id: productId, quantity: qty, updated_at: new Date().toISOString() };
+      state.inventory.push(created);
+      return { rows: [created] };
     }
     if (q.startsWith('INSERT INTO sales')) {
       const [branch_id, customer_id, cashier_name, payment_method, total_amount, points_earned] = params;
@@ -135,13 +175,26 @@ function createMockDb() {
   };
 }
 
-describe('FreshMart REST API Integration Tests', () => {
+describe('FreshMart REST API Integration & RBAC Tests', () => {
   let db;
   let app;
+  let adminToken;
+  let stockToken;
+  let cashierToken;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     db = createMockDb();
     app = createApp(db);
+
+    const [adminRes, stockRes, cashierRes] = await Promise.all([
+      request(app).post('/api/auth/login').send({ username: 'admin', password: 'Admin@123' }),
+      request(app).post('/api/auth/login').send({ username: 'stockmanager', password: 'Stock@123' }),
+      request(app).post('/api/auth/login').send({ username: 'cashier', password: 'Cashier@123' }),
+    ]);
+
+    adminToken = adminRes.body.token;
+    stockToken = stockRes.body.token;
+    cashierToken = cashierRes.body.token;
   });
 
   test('GET /health and GET /ready return operational status', async () => {
@@ -154,32 +207,68 @@ describe('FreshMart REST API Integration Tests', () => {
     expect(ready.body.database).toBe('connected');
   });
 
-  test('GET /api/branches returns all 3 Kigali branches', async () => {
-    const res = await request(app).get('/api/branches');
+  test('Unauthenticated API requests return 401 and invalid login returns 401', async () => {
+    const unauth = await request(app).get('/api/branches');
+    expect(unauth.status).toBe(401);
+
+    const badLogin = await request(app).post('/api/auth/login').send({ username: 'admin', password: 'wrong' });
+    expect(badLogin.status).toBe(401);
+  });
+
+  test('Role-Based Access Control isolates Admin, Stock Manager, and Cashier permissions', async () => {
+    const usersAsAdmin = await request(app)
+      .get('/api/users')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(usersAsAdmin.status).toBe(200);
+    expect(usersAsAdmin.body.users).toHaveLength(3);
+
+    const restockAsCashier = await request(app)
+      .patch('/api/inventory/1/1')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send({ quantity: 50 });
+    expect(restockAsCashier.status).toBe(403);
+
+    const reportAsStock = await request(app)
+      .get('/api/reports/daily-sales')
+      .set('Authorization', `Bearer ${stockToken}`);
+    expect(reportAsStock.status).toBe(403);
+
+    const saleAsStock = await request(app)
+      .post('/api/sales')
+      .set('Authorization', `Bearer ${stockToken}`)
+      .send({ branch_id: 1, items: [{ product_id: 1, quantity: 1 }] });
+    expect(saleAsStock.status).toBe(403);
+  });
+
+  test('GET /api/branches returns all 3 Kigali branches when authenticated', async () => {
+    const res = await request(app)
+      .get('/api/branches')
+      .set('Authorization', `Bearer ${cashierToken}`);
     expect(res.status).toBe(200);
     expect(res.body.branches).toHaveLength(3);
     expect(res.body.branches.map((b) => b.code)).toEqual(['KH-01', 'KM-02', 'NY-03']);
   });
 
-  test('GET /api/products?branch_id=1&low_stock=true filters low-stock items', async () => {
-    const res = await request(app).get('/api/products?branch_id=1&low_stock=true');
+  test('GET /api/products?branch_id=1&low_stock=true filters low-stock items for Stock Manager', async () => {
+    const res = await request(app)
+      .get('/api/products?branch_id=1&low_stock=true')
+      .set('Authorization', `Bearer ${stockToken}`);
     expect(res.status).toBe(200);
     expect(res.body.products).toHaveLength(1);
     expect(res.body.products[0].sku).toBe('FM-BAK-02');
     expect(res.body.products[0].low_stock).toBe(true);
   });
 
-  test('POST /api/sales processes checkout, deducts stock, and upgrades loyalty tier', async () => {
+  test('POST /api/sales by Cashier processes checkout, deducts stock, and upgrades loyalty tier', async () => {
     const res = await request(app)
       .post('/api/sales')
+      .set('Authorization', `Bearer ${cashierToken}`)
       .send({
         branch_id: 1,
         customer_id: 1,
-        cashier_name: 'Diane N.',
+        cashier_name: 'Diane Cashier',
         payment_method: 'MOBILE_MONEY',
-        items: [
-          { product_id: 1, quantity: 5 }, // 6000 RWF -> 6 points (295 + 6 = 301 -> SILVER)
-        ],
+        items: [{ product_id: 1, quantity: 5 }],
       });
 
     expect(res.status).toBe(201);
@@ -194,6 +283,7 @@ describe('FreshMart REST API Integration Tests', () => {
   test('POST /api/sales returns 409 when stock is insufficient', async () => {
     const res = await request(app)
       .post('/api/sales')
+      .set('Authorization', `Bearer ${cashierToken}`)
       .send({
         branch_id: 1,
         items: [{ product_id: 2, quantity: 50 }],
@@ -203,8 +293,10 @@ describe('FreshMart REST API Integration Tests', () => {
     expect(res.body.error).toMatch(/Insufficient stock/i);
   });
 
-  test('PATCH /api/supplier-orders/:id/receive marks order received and increases stock', async () => {
-    const res = await request(app).patch('/api/supplier-orders/1/receive');
+  test('PATCH /api/supplier-orders/:id/receive by Stock Manager increases stock', async () => {
+    const res = await request(app)
+      .patch('/api/supplier-orders/1/receive')
+      .set('Authorization', `Bearer ${stockToken}`);
     expect(res.status).toBe(200);
     expect(res.body.order.status).toBe('RECEIVED');
 
@@ -212,16 +304,19 @@ describe('FreshMart REST API Integration Tests', () => {
     expect(invItem.quantity).toBe(28);
   });
 
-  test('GET /api/reports/daily-sales aggregates sales across branches', async () => {
+  test('GET /api/reports/daily-sales by Admin aggregates sales across branches', async () => {
     await request(app)
       .post('/api/sales')
+      .set('Authorization', `Bearer ${cashierToken}`)
       .send({
         branch_id: 1,
         items: [{ product_id: 1, quantity: 2 }],
       });
 
     const today = new Date().toISOString().slice(0, 10);
-    const report = await request(app).get(`/api/reports/daily-sales?date=${today}`);
+    const report = await request(app)
+      .get(`/api/reports/daily-sales?date=${today}`)
+      .set('Authorization', `Bearer ${adminToken}`);
     expect(report.status).toBe(200);
     expect(report.body.totals.transactions).toBe(1);
     expect(report.body.totals.revenue).toBe(2400);
