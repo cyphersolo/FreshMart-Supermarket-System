@@ -152,8 +152,10 @@ pipeline {
                     if (isUnix()) {
                         sh """
                           if command -v trivy >/dev/null 2>&1; then
-                            trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-backend:${APP_VERSION}
-                            trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-frontend:${APP_VERSION}
+                            TRIVY_DB_FLAG="--timeout 15m"
+                            if [ -f /root/.cache/trivy/db/trivy.db ]; then TRIVY_DB_FLAG="--skip-db-update"; fi
+                            trivy image ${TRIVY_DB_FLAG} --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-backend:${APP_VERSION}
+                            trivy image --skip-db-update --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-frontend:${APP_VERSION}
                           else
                             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-backend:${APP_VERSION}
                             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --ignore-unfixed freshmart-frontend:${APP_VERSION}
