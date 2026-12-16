@@ -158,10 +158,12 @@ body {
 
 .app-footer {
   text-align: center;
-  padding: 1rem 1.25rem 1.5rem;
-  font-size: 0.85rem;
-  color: var(--muted);
-  border-top: 1px solid var(--border);
+  padding: 1rem 1.25rem 1.25rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ok-ink);
+  background: var(--ok-bg);
+  border-top: 2px solid var(--accent);
   margin-top: 2rem;
 }
 
