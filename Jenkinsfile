@@ -177,7 +177,28 @@ pipeline {
                     if (target == 'docker-compose') {
                         runCmd('docker compose -p freshmart up -d --no-deps --build backend frontend')
                     } else {
-                        runCmd("helm upgrade --install freshmart ./helm/freshmart --namespace freshmart --create-namespace --set backend.image.repository=freshmart-backend --set backend.image.tag=${APP_VERSION} --set frontend.image.repository=freshmart-frontend --set frontend.image.tag=${APP_VERSION} --wait --timeout 5m")
+                        if (isUnix()) {
+                            sh """
+                              if docker ps --format '{{.Names}}' | grep -qx minikube; then
+                                docker save freshmart-backend:${APP_VERSION} | docker exec -i minikube ctr -n k8s.io images import -
+                                docker save freshmart-frontend:${APP_VERSION} | docker exec -i minikube ctr -n k8s.io images import -
+                              fi
+                              helm upgrade --install freshmart ./helm/freshmart \
+                                --namespace freshmart-helm --create-namespace \
+                                --set postgres.enabled=false \
+                                --set externalDatabase.host=host.docker.internal \
+                                --set externalDatabase.port=5433 \
+                                --set frontend.service.nodePort=30081 \
+                                --set backend.image.repository=freshmart-backend \
+                                --set backend.image.tag=${APP_VERSION} \
+                                --set frontend.image.repository=freshmart-frontend \
+                                --set frontend.image.tag=${APP_VERSION} \
+                                --wait --timeout 5m
+                            """
+                        } else {
+                            bat "minikube image load freshmart-backend:${APP_VERSION} && minikube image load freshmart-frontend:${APP_VERSION}"
+                            bat "helm upgrade --install freshmart ./helm/freshmart --namespace freshmart-helm --create-namespace --set postgres.enabled=false --set externalDatabase.host=host.docker.internal --set externalDatabase.port=5433 --set frontend.service.nodePort=30081 --set backend.image.repository=freshmart-backend --set backend.image.tag=${APP_VERSION} --set frontend.image.repository=freshmart-frontend --set frontend.image.tag=${APP_VERSION} --wait --timeout 5m"
+                        }
                     }
                 }
             }
@@ -195,8 +216,10 @@ pipeline {
                         runCmd("node -e \"fetch('http://${targetHost}:4000/ready').then(function(r){if(!r.ok)process.exit(1)})\"")
                         runCmd("node -e \"fetch('http://${targetHost}:${fePort}/nginx-health').then(function(r){if(!r.ok)process.exit(1)})\"")
                     } else {
-                        runCmd('kubectl rollout status deployment/freshmart-backend -n freshmart --timeout=120s')
-                        runCmd('kubectl rollout status deployment/freshmart-frontend -n freshmart --timeout=120s')
+                        runCmd('kubectl rollout status deployment/freshmart-backend -n freshmart-helm --timeout=120s')
+                        runCmd('kubectl rollout status deployment/freshmart-frontend -n freshmart-helm --timeout=120s')
+                        runCmd('kubectl exec -n freshmart-helm deploy/freshmart-backend -- wget -qO- http://127.0.0.1:4000/ready')
+                        runCmd('kubectl exec -n freshmart-helm deploy/freshmart-frontend -- wget -qO- http://127.0.0.1/nginx-health')
                     }
                 }
             }
