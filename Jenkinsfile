@@ -15,6 +15,10 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '15'))
     }
 
+    triggers {
+        pollSCM('* * * * *')
+    }
+
     parameters {
         choice(
             name: 'DEPLOY_TARGET',
